@@ -270,6 +270,99 @@ Transform:
   - {fileID: 2122547413}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &144567111
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 144567114}
+  - component: {fileID: 144567113}
+  - component: {fileID: 144567112}
+  m_Layer: 9
+  m_Name: Terrain
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 2147483647
+  m_IsActive: 1
+--- !u!154 &144567112
+TerrainCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 144567111}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_TerrainData: {fileID: 15600000, guid: 8c52048f2011c5d4ca6e7764a68a26bc, type: 2}
+  m_EnableTreeColliders: 1
+--- !u!218 &144567113
+Terrain:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 144567111}
+  m_Enabled: 1
+  serializedVersion: 6
+  m_TerrainData: {fileID: 15600000, guid: 8c52048f2011c5d4ca6e7764a68a26bc, type: 2}
+  m_TreeDistance: 5000
+  m_TreeBillboardDistance: 50
+  m_TreeCrossFadeLength: 5
+  m_TreeMaximumFullLODCount: 50
+  m_DetailObjectDistance: 80
+  m_DetailObjectDensity: 1
+  m_HeightmapPixelError: 5
+  m_SplatMapDistance: 1000
+  m_HeightmapMinimumLODSimplification: 0
+  m_HeightmapMaximumLOD: 0
+  m_ShadowCastingMode: 2
+  m_DrawHeightmap: 1
+  m_DrawInstanced: 0
+  m_DrawTreesAndFoliage: 1
+  m_StaticShadowCaster: 0
+  m_IgnoreQualitySettings: 0
+  m_ReflectionProbeUsage: 1
+  m_MaterialTemplate: {fileID: 2100000, guid: 594ea882c5a793440b60ff72d896021e, type: 2}
+  m_BakeLightProbesForTrees: 1
+  m_PreserveTreePrototypeLayers: 0
+  m_DeringLightProbesForTrees: 1
+  m_ReceiveGI: 1
+  m_ScaleInLightmap: 0.0256
+  m_LightmapParameters: {fileID: 15203, guid: 0000000000000000f000000000000000, type: 0}
+  m_GroupingID: 0
+  m_RenderingLayerMask: 1
+  m_AllowAutoConnect: 1
+  m_EnableHeightmapRayTracing: 1
+  m_EnableTreesAndDetailsRayTracing: 0
+  m_TreeMotionVectorModeOverride: 3
+--- !u!4 &144567114
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 144567111}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -39.79, y: -0.07, z: -36.67}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &266792765
 GameObject:
   m_ObjectHideFlags: 0
@@ -3095,8 +3188,48 @@ PrefabInstance:
       value: Player
       objectReference: {fileID: 0}
     - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: jumpHeight
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
       propertyPath: airAcceleration
-      value: 40
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: snapDownDistance
+      value: 0.31
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: groundAcceleration
+      value: 60
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: groundDeceleration
+      value: 80
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: enableGroundCheckDebug
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: accelerationCurve.m_Curve.Array.data[0].value
+      value: 0.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: accelerationCurve.m_Curve.Array.data[1].value
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: accelerationCurve.m_Curve.Array.data[0].inSlope
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: accelerationCurve.m_Curve.Array.data[0].outSlope
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5995000057131312913, guid: 1a28fecfe62cb2a44aa4affad2dcb40c, type: 3}
+      propertyPath: accelerationCurve.m_Curve.Array.data[0].outWeight
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3564,3 +3697,4 @@ SceneRoots:
   - {fileID: 525858077}
   - {fileID: 1465682933}
   - {fileID: 1212550240}
+  - {fileID: 144567114}

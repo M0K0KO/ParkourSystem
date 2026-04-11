@@ -401,4 +401,24 @@ public static class PhysicsDebug
             CustomHitColor = color ?? Color.green
         });
     }
+
+    [Conditional("UNITY_EDITOR")]
+    [Conditional("DEVELOPMENT_BUILD")]
+    public static void DrawVector(Vector3 origin, Vector3 vector, float headSize = 0.2f, string groupName = "Default", DebugDrawType drawType = DebugDrawType.Frame, float duration = 2f, Color? color = null)
+    {
+        if (vector.sqrMagnitude < 0.0001f) return;
+
+        AddProbe(new DebugProbe
+        {
+            GroupName = groupName,
+            Type = DebugProbeType.Arrow,
+            DrawMode = drawType,
+            RemainingTime = duration,
+            StartPos = origin,
+            EndPos = origin + vector, // 원점에서 벡터만큼 더한 위치가 끝점
+            Radius = headSize,
+            IsHit = true,
+            CustomHitColor = color ?? Color.yellow // 벡터는 기본적으로 노란색으로 설정 (구분 용이)
+        });
+    }
 }
