@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static UnityEditor.PlayerSettings;
+using static UnityEngine.UI.Image;
 
 [RequireComponent(typeof(Rigidbody), typeof(CapsuleCollider))]
 public class PlayerController : MonoBehaviour
@@ -15,6 +17,13 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float groundAcceleration = 30f;
     [SerializeField] private float groundDeceleration = 40f;
     [SerializeField] private AnimationCurve accelerationCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+
+    [Header("SnapUp Settings")]
+    [SerializeField] private float stepHeight = 0.35f;
+    [SerializeField] private float stepForwardExtra = 0.05f;
+    [SerializeField] private float stepDownProbe = 0.6f;
+    [SerializeField] private float minStepDepth = 0.05f;
+    [SerializeField] private float maxStepSlopeAngle = 50f;
 
     [Header("SnapDown Settings")]
     [SerializeField] private float snapDownDistance = 0.3f;
@@ -44,6 +53,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private bool enableSweepDebug;
     [SerializeField] private bool enableGroundCheckDebug;
     [SerializeField] private bool enableSnapDownDebug;
+    [SerializeField] private bool enableStepUpDebug;
 
     private Camera _camera;
 
@@ -75,6 +85,7 @@ public class PlayerController : MonoBehaviour
         PhysicsDebug.SetGroupVisible("Sweep", enableSweepDebug);
         PhysicsDebug.SetGroupVisible("GroundCheck", enableGroundCheckDebug);
         PhysicsDebug.SetGroupVisible("SnapDown", enableSnapDownDebug);
+        PhysicsDebug.SetGroupVisible("StepUp", enableStepUpDebug);
 
 
         _inputDir = PlayerInputManager.instance.GetRelativeInputDirection(_camera.transform);
@@ -116,10 +127,18 @@ public class PlayerController : MonoBehaviour
 
         if (lastHitNormal != Vector3.zero && !IsWalkable(lastHitNormal))
         {
-            _baseVelocity = Vector3.ProjectOnPlane(_baseVelocity, lastHitNormal);
+            Vector3 wallNormalXZ = new Vector3(lastHitNormal.x, 0, lastHitNormal.z).normalized;
+
+            _baseVelocity = Vector3.ProjectOnPlane(_baseVelocity, wallNormalXZ);
+
+            Vector3 hPhys = new Vector3(_physicsVelocity.x, 0, _physicsVelocity.z);
+            hPhys = Vector3.ProjectOnPlane(hPhys, wallNormalXZ);
+
+            _physicsVelocity.x = hPhys.x;
+            _physicsVelocity.z = hPhys.z;
         }
 
-        ResetStuckGravity(rb.position, currentPosition, finalVelocity, dt, lastHitNormal);
+        //ResetStuckGravity(rb.position, currentPosition, finalVelocity, dt, lastHitNormal);
 
         rb.MovePosition(currentPosition);
     }
@@ -129,8 +148,7 @@ public class PlayerController : MonoBehaviour
         if (!wasGrounded && isGrounded)
         {
             _baseVelocity = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
-            _physicsVelocity.x = 0f;
-            _physicsVelocity.z = 0f;
+            _physicsVelocity = Vector3.zero;
         }
         else if (wasGrounded && !_isGrounded)
         {
@@ -169,9 +187,6 @@ public class PlayerController : MonoBehaviour
                 return;
             }
         }
-
-
-
         _isGrounded = false;
     }
 
@@ -317,7 +332,18 @@ public class PlayerController : MonoBehaviour
 
         if (_inputDir.sqrMagnitude > Mathf.Epsilon)
         {
-            Vector3 desiredXZ = new Vector3(_inputDir.x * speed, 0f, _inputDir.z * speed);
+            Vector3 filteredInput = _inputDir;
+
+            if (_wasGrounded == false && _isGrounded == false)
+            {
+                float dot = Vector3.Dot(filteredInput, _groundNormal); 
+                if (dot < 0) 
+                {
+                    filteredInput = Vector3.ProjectOnPlane(filteredInput, _groundNormal);
+                }
+            }
+
+            Vector3 desiredXZ = new Vector3(filteredInput.x * speed, 0f, filteredInput.z * speed);
             Vector3 currentXZ = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
 
             Vector3 newXZ = Vector3.MoveTowards(currentXZ, desiredXZ, airAcceleration * deltaTime);
@@ -393,6 +419,20 @@ public class PlayerController : MonoBehaviour
             return currentPosition;
         }
 
+        if (!IsWalkable(hit.Value.normal) && _isGrounded)
+        {
+            if (TryStepUp(currentPosition, direction, distance, out var stepped))
+            {
+                currentPosition = stepped;
+                remainingMovement = Vector3.zero;
+
+                _physicsVelocity.y = 0;
+                _baseVelocity.y = 0;
+
+                return currentPosition;
+            }
+        }
+
         return ResolveCollision(
             currentPosition,
             hit.Value,
@@ -423,40 +463,49 @@ public class PlayerController : MonoBehaviour
         if (!IsWalkable(hit.normal))
         {
             float originalY = remainingMovement.y;
-            float originalMag = remainingMovement.magnitude;
-            Vector3 moveDir = remainingMovement / originalMag;
 
-            float dot = Vector3.Dot(moveDir, hit.normal);
-            float frictionFactor = 1f - Mathf.Pow(Mathf.Abs(dot), 2);
+            Vector3 slide = Vector3.ProjectOnPlane(remainingMovement, hit.normal);
 
-            Vector3 projected = Vector3.ProjectOnPlane(remainingMovement, hit.normal);
-            if (projected.sqrMagnitude > Mathf.Epsilon)
+            if (originalY <= 0 && slide.y > 0)
             {
-                remainingMovement = projected.normalized * originalMag * frictionFactor;
-                remainingMovement.y = originalY;
-            }
-            else
-            {
-                remainingMovement = Vector3.zero;
+                // 이때만 Y를 0으로 꺾어. 
+                // 이렇게 하면 평지에서 벽에 박아도 위로 안 튀고 옆으로만 미끄러져.
+                slide.y = 0;
+
+                // Y를 0으로 만들었으면 수평 속도가 죽지 않게 다시 한번 보정해줘야 함
+                // (벽의 수평 방향으로만 힘을 다시 모아줌)
+                Vector3 wallHorizontal = Vector3.ProjectOnPlane(slide, Vector3.up).normalized;
+                slide = wallHorizontal * slide.magnitude;
             }
 
+            remainingMovement = slide;
 
-            if (lastHitNormal != Vector3.zero && Vector3.Dot(remainingMovement, lastHitNormal) < 0.99f)
+            /*
+            Vector3 verticalMove = new Vector3(0f, remainingMovement.y, 0f);
+            Vector3 horizontalMove = new Vector3(remainingMovement.x, 0f, remainingMovement.z);
+
+            Vector3 verticalSlide = Vector3.ProjectOnPlane(verticalMove, hit.normal);
+
+            Vector3 wallHorizontalNormal = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+            Vector3 horizontalSlide = Vector3.ProjectOnPlane(horizontalMove, wallHorizontalNormal);
+
+            if (!_jumping && verticalSlide.y > 0) verticalSlide.y = 0;
+
+            remainingMovement = verticalSlide + horizontalSlide;
+            */
+
+            if (lastHitNormal != Vector3.zero && Vector3.Dot(remainingMovement, lastHitNormal) < -Mathf.Epsilon)
             {
-                Vector3 crease = Vector3.Cross(lastHitNormal, hit.normal);
-                if (crease.sqrMagnitude > Mathf.Epsilon)
+                float normaliSimilarity = Vector3.Dot(lastHitNormal, hit.normal);
+
+                if (normaliSimilarity < 0.9f)
                 {
-                    crease.Normalize();
-
-                    remainingMovement = Vector3.Project(remainingMovement, crease);
-                    if (originalY <= 0f && remainingMovement.y > 0f)
+                    Vector3 crease = Vector3.Cross(lastHitNormal, hit.normal);
+                    if (crease.sqrMagnitude > Mathf.Epsilon)
                     {
-                        remainingMovement.y = 0f;
+                        crease.Normalize();
+                        remainingMovement = Vector3.Project(remainingMovement, crease);
                     }
-                }
-                else
-                {
-                    remainingMovement = Vector3.ProjectOnPlane(remainingMovement, hit.normal);
                 }
             }
 
@@ -477,6 +526,7 @@ public class PlayerController : MonoBehaviour
         remainingMovement *= 0.98f;
 
         return currentPosition; 
+
     }
 
     private bool IsOpposingCorner(Vector3 hitNormal, Vector3 lastHitNormal)
@@ -549,8 +599,7 @@ public class PlayerController : MonoBehaviour
             _physicsVelocity.z = 0f;
         }
 
-        _isGrounded = true;
-        _groundNormal = hit.normal;
+        UpdateGroundState(currentPosition);
 
         if (_physicsVelocity.y < 0f)
             _physicsVelocity.y = 0f;
@@ -606,9 +655,23 @@ public class PlayerController : MonoBehaviour
             if (!TryGetPenetration(position, out Vector3 direction, out float distance))
                 break;
 
-            position += direction * (distance + 0.001f);
-        }
+            Vector3 correction = direction * (distance + 0.001f);
 
+            if (!IsWalkable(direction) && correction.y > 0f)
+            {
+                Vector3 horizontalDir = new Vector3(direction.x, 0f, direction.z);
+                float horizontalLength = horizontalDir.magnitude;
+                if (horizontalLength > Mathf.Epsilon)
+                {
+                    correction = (horizontalDir / horizontalLength) * ((distance + 0.001f) / horizontalLength);
+                }
+                else
+                {
+                    correction.y = 0f;
+                }
+            }
+            position += correction;
+        }
         return position;
     }
 
@@ -660,22 +723,135 @@ public class PlayerController : MonoBehaviour
         return slopeAngle <= maxWalkableSlopeAngle;
     }
 
-    private void ResetStuckGravity(Vector3 posBefore, Vector3 posAfter, Vector3 intendedVelocity, float dt, Vector3 lastHitNormal)
+
+    private bool TryStepUp(Vector3 currentPosition, Vector3 moveDir, float moveDist, out Vector3 resultPos)
     {
-        if (_isGrounded || _physicsVelocity.y >= 0f)
-            return;
+        resultPos = currentPosition;
 
-        float intendedY = intendedVelocity.y * dt;
-        float actualY = posAfter.y - posBefore.y;
+        if (!TryWallHit(currentPosition, moveDir, moveDist, out RaycastHit wallHit))
+            return false;
 
-        Vector3 horizontalDelta = posAfter - posBefore;
-        horizontalDelta.y = 0f;
+        float wallSlope = Vector3.Angle(wallHit.normal, Vector3.up);
+        if (wallSlope < maxStepSlopeAngle) return false;
 
-        if (lastHitNormal == Vector3.zero) return;
+        Vector3 up = Vector3.up * stepHeight;
+        Vector3 raised = currentPosition + up;
 
-        if (intendedY < -0.001f && Mathf.Abs(actualY) < 0.001f)
+        bool isRaisedBlocked = CapsuleOverlaps(raised);
+        PhysicsDebug.DrawCapsule(
+            raised + Vector3.up * (capsule.height * 0.5f - capsule.radius),
+            raised - Vector3.up * (capsule.height * 0.5f - capsule.radius),
+            capsule.radius, "StepUp", DebugDrawType.Frame, 0f, isRaisedBlocked ? Color.red : Color.cyan);
+
+        if(isRaisedBlocked) return false;
+
+        float fwdDist = moveDist + stepForwardExtra;
+        Vector3 forwardPos = raised + moveDir.normalized * fwdDist;
+
+        if (SweepCapsule(raised, moveDir, fwdDist, out RaycastHit fwdHit))
         {
-            _physicsVelocity.y = -gravity * dt;
+            PhysicsDebug.DrawVector(raised, moveDir * fwdDist, 0.1f, "StepUp", DebugDrawType.Frame, 0f, Color.red);
+            return false;
         }
+        PhysicsDebug.DrawVector(raised, moveDir * fwdDist, 0.1f, "StepUp", DebugDrawType.Frame, 0f, Color.green);
+
+        if (!FindStepLanding(forwardPos, moveDir, wallHit.normal, out RaycastHit downHit))
+            return false;
+
+        float slope = Vector3.Angle(downHit.normal, Vector3.up);
+        if (slope > maxStepSlopeAngle) return false;
+
+        if (!HasStepDepth(raised, moveDir, downHit.point))
+        {
+            PhysicsDebug.DrawSphere(downHit.point, 0.1f, "StepUp", DebugDrawType.Frame, 0f, Color.magenta); 
+            return false;
+        }
+
+
+        float actualStepDelta = downHit.point.y - (currentPosition.y - capsule.height * 0.5f);
+        if (actualStepDelta > stepHeight + 0.01f || actualStepDelta <= Mathf.Epsilon)
+            return false;
+
+        float safeY = (capsule.height * 0.5f) + downHit.point.y + skinWidth;
+
+        resultPos = new Vector3(raised.x, safeY, raised.z);
+        PhysicsDebug.DrawSphere(resultPos, 0.15f, "StepUp", DebugDrawType.Frame, 0f, Color.yellow);
+        PhysicsDebug.DrawArrow(currentPosition, resultPos, 0.2f, "StepUp", DebugDrawType.Frame, 0f, Color.yellow);
+
+        return true;
+    }
+
+    private bool HasStepDepth(Vector3 raisedPos, Vector3 moveDir, Vector3 landingPoint)
+    {
+        Vector3 probe = landingPoint + moveDir.normalized * minStepDepth + Vector3.up * 0.05f;
+
+        return Physics.Raycast(probe, Vector3.down, 0.2f, groundLayerMask);
+    }
+
+    private bool FindStepLanding(Vector3 raisedPos, Vector3 moveDir, Vector3 wallNormal, out RaycastHit bestHit)
+    {
+        bestHit = default;
+        bool found = false;
+
+        PhysicsDebug.DrawSphere(raisedPos, 0.25f, "StepUp", DebugDrawType.Frame, 0f, Color.black);
+
+        Vector3 inwardDir = new Vector3(-wallNormal.x, 0f, -wallNormal.z).normalized;
+
+        Vector3[] offsets = new Vector3[]
+            {
+                Vector3.zero,
+                moveDir.normalized * (capsule.radius * 0.5f), 
+                inwardDir * (capsule.radius + 0.05f), 
+                (moveDir.normalized + inwardDir).normalized * (capsule.radius * 0.5f)
+            };
+
+        float bestY = float.MinValue;
+
+        foreach(var off in offsets)
+        {
+            Vector3 origin = raisedPos + capsule.center + off;
+            bool hit = Physics.Raycast(origin, Vector3.down, out RaycastHit tempHit, stepDownProbe, groundLayerMask);
+            PhysicsDebug.DrawRaycast(origin, Vector3.down, hit, tempHit.point, stepDownProbe, "StepUp");
+
+            if (hit)
+            {
+                if (!found || tempHit.point.y > bestY)
+                {
+                    bestHit = tempHit;
+                    bestY = tempHit.point.y;
+                    found = true;
+                }
+            }
+        }
+        return found;
+    }
+
+    private bool SweepCapsule(Vector3 position, Vector3 dir, float dist, out RaycastHit hit)
+    {
+        float r = capsule.radius - skinWidth;
+
+        Vector3 top = position + capsule.center + Vector3.up * (capsule.height * 0.5f - r);
+        Vector3 bot = position + capsule.center - Vector3.up * (capsule.height * 0.5f - r);
+
+        return Physics.CapsuleCast(top, bot, r, dir, out hit, dist, groundLayerMask);
+    }
+
+    private bool CapsuleOverlaps(Vector3 position)
+    {
+        float r = capsule.radius - skinWidth;
+
+        Vector3 c = position + capsule.center;
+        Vector3 top = c + Vector3.up * (capsule.height * 0.5f - r);
+        Vector3 bot = c - Vector3.up * (capsule.height * 0.5f - r);
+
+        return Physics.CheckCapsule(top, bot, r, groundLayerMask);
+    }
+
+    private bool TryWallHit(Vector3 pos, Vector3 dir, float dist, out RaycastHit hit)
+    {
+        if (!SweepCapsule(pos, dir, dist, out hit)) return false;
+
+        float slope = Vector3.Angle(hit.normal, Vector3.up);
+        return slope > maxWalkableSlopeAngle;
     }
 }
